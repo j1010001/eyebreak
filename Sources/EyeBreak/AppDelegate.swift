@@ -11,7 +11,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
     private var statusItem: NSStatusItem!
     private var timer: Timer?
     private var nextFire: Date?
-    private var paused = false
+    private var pauseTimer: Timer?
 
     // The countdown only runs while the screen is on and unlocked. Each flag is one way
     // the user can be away; when all are false they're back and the countdown starts fresh.
@@ -38,6 +38,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
         set { defaults.set(newValue, forKey: "intervalMinutes") }
     }
 
+    /// When the current pause ends, saved so a pause survives quitting or logging out.
+    /// nil = not paused; a date far in the future = paused until the user resumes.
+    private var pausedUntil: Date? {
+        get { defaults.object(forKey: "pausedUntil") as? Date }
+        set { defaults.set(newValue, forKey: "pausedUntil") }
+    }
+    private var paused: Bool { (pausedUntil ?? .distantPast) > Date() }
+    private static let indefinitely = Date.distantFuture
+    private var pausedIndefinitely: Bool {
+        guard let until = pausedUntil else { return false }
+        return until.timeIntervalSinceNow > 50 * 365 * 24 * 3600
+    }
+
     /// Versions up to 1.1 used the app ID "local.eyebreak". Carry the interval over once.
     private func migrateSettingsFromOldAppID() {
         guard defaults.object(forKey: "intervalMinutes") == nil,
@@ -53,20 +66,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Only one copy should run, or every reminder would arrive twice.
-        if let id = Bundle.main.bundleIdentifier,
-           NSRunningApplication.runningApplications(withBundleIdentifier: id)
-               .contains(where: { $0.processIdentifier != getpid() }) {
+        if Self.shouldYieldToRunningCopy() {
             log.notice("another copy is already running; quitting this one")
             NSApp.terminate(nil)
             return
         }
 
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        if let button = statusItem.button {
-            let image = NSImage(systemSymbolName: "eye", accessibilityDescription: "Eye Break")
-            image?.isTemplate = true
-            button.image = image
-        }
         let menu = NSMenu()
         menu.delegate = self
         statusItem.menu = menu
@@ -81,7 +87,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
         migrateSettingsFromOldAppID()
         observePresence()
         screenLocked = Self.screenIsLockedNow()
+        if paused {
+            log.notice("still paused from before: \(self.pauseStatusText(), privacy: .public)")
+            schedulePauseEnd()
+        } else {
+            pausedUntil = nil
+        }
+        updateStatusIcon()
         startTimer()
+    }
+
+    /// Settles which copy keeps running when another one is already open. A running copy that
+    /// started before this app was installed (e.g. updated by dragging from the disk image) is an
+    /// older version, so it is quit and this one stays. Otherwise the copy that started first stays.
+    private static func shouldYieldToRunningCopy() -> Bool {
+        guard let id = Bundle.main.bundleIdentifier else { return false }
+        let me = NSRunningApplication.current
+        let others = NSRunningApplication.runningApplications(withBundleIdentifier: id)
+            .filter { $0.processIdentifier != me.processIdentifier }
+        // When this executable was put on disk (attribute change time: set by installing or copying).
+        let installed = (try? Bundle.main.executableURL?
+            .resourceValues(forKeys: [.attributeModificationDateKey]))?.attributeModificationDate
+        var yield = false
+        for other in others {
+            if let installed, let launched = other.launchDate, installed > launched {
+                log.notice("quitting an older running copy (pid \(other.processIdentifier))")
+                other.terminate()
+            } else if (other.launchDate ?? .distantPast) <= (me.launchDate ?? .distantFuture) {
+                yield = true
+            }
+        }
+        return yield
     }
 
     // MARK: - Presence (is the user at the unlocked, awake screen?)
@@ -121,6 +157,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
     }
 
     private func presenceChanged(_ event: String) {
+        endPauseIfExpired()
+        // Timers don't count time while the Mac sleeps, so re-arm the pause end for its real time.
+        if paused { schedulePauseEnd() }
         if isAway {
             if timer != nil { log.notice("away (\(event, privacy: .public)): countdown stopped") }
             stopTimer()
@@ -152,6 +191,65 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
                 self.notificationsOffItem?.isHidden = allowed
             }
         }
+    }
+
+    // MARK: - Pause
+
+    private func pause(until: Date) {
+        pausedUntil = until
+        stopTimer()
+        schedulePauseEnd()
+        updateStatusIcon()
+        log.notice("paused: \(self.pauseStatusText(), privacy: .public)")
+    }
+
+    private func endPause() {
+        pausedUntil = nil
+        pauseTimer?.invalidate()
+        pauseTimer = nil
+        updateStatusIcon()
+        log.notice("pause ended")
+        startTimer()
+    }
+
+    /// Resumes if the pause has run out. Covers a pause that ended while the Mac was asleep.
+    private func endPauseIfExpired() {
+        if let until = pausedUntil, until <= Date() { endPause() }
+    }
+
+    private func schedulePauseEnd() {
+        pauseTimer?.invalidate()
+        pauseTimer = nil
+        guard let until = pausedUntil, !pausedIndefinitely else { return }
+        let t = Timer(fire: until, interval: 0, repeats: false) { [weak self] _ in self?.endPauseIfExpired() }
+        t.tolerance = 5
+        RunLoop.main.add(t, forMode: .common)
+        pauseTimer = t
+    }
+
+    /// "Paused until 3:45 PM", "Paused for the rest of the day", "Paused until you resume".
+    private func pauseStatusText() -> String {
+        guard let until = pausedUntil else { return "Paused" }
+        if pausedIndefinitely { return "Paused until you resume" }
+        let calendar = Calendar.current
+        if let tomorrow = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: Date())),
+           until == tomorrow {
+            return "Paused for the rest of the day"
+        }
+        if calendar.isDateInToday(until) {
+            return "Paused until \(until.formatted(date: .omitted, time: .shortened))"
+        }
+        return "Paused until \(until.formatted(date: .abbreviated, time: .shortened))"
+    }
+
+    /// A crossed-out eye while paused, so the state is visible without opening the menu.
+    private func updateStatusIcon() {
+        guard let button = statusItem?.button else { return }
+        let image = NSImage(systemSymbolName: paused ? "eye.slash" : "eye",
+                            accessibilityDescription: paused ? "EyeBreak, paused" : "EyeBreak")
+        image?.isTemplate = true
+        button.image = image
+        button.toolTip = paused ? "EyeBreak: \(pauseStatusText())" : "EyeBreak"
     }
 
     // MARK: - Timer
@@ -216,11 +314,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
     // MARK: - Menu
 
     func menuNeedsUpdate(_ menu: NSMenu) {
+        endPauseIfExpired()
         menu.removeAllItems()
 
         let statusText: String
         if paused {
-            statusText = "Paused"
+            statusText = pauseStatusText()
         } else if let next = nextFire {
             let mins = max(0, Int(ceil(next.timeIntervalSinceNow / 60)))
             statusText = mins <= 1 ? "Next break in under a minute" : "Next break in \(mins) min"
@@ -240,10 +339,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
         menu.addItem(.separator())
 
         menu.addItem(item("Remind Me Now", #selector(remindNow)))
-        menu.addItem(item("Restart Countdown", #selector(restartCountdown)))
-        menu.addItem(item(paused ? "Resume" : "Pause", #selector(togglePause)))
+        if !paused {
+            // While paused there's no countdown to restart; Resume (below) starts one.
+            menu.addItem(item("Restart Countdown", #selector(restartCountdown)))
+        }
+        if paused {
+            menu.addItem(item("Resume", #selector(resume)))
+        } else {
+            let pauseItem = NSMenuItem(title: "Pause", action: nil, keyEquivalent: "")
+            let choices = NSMenu()
+            for (title, minutes) in [("15 minutes", 15), ("30 minutes", 30), ("1 hour", 60), ("2 hours", 120)] {
+                let choice = item("For \(title)", #selector(pauseForMinutes(_:)))
+                choice.tag = minutes
+                choices.addItem(choice)
+            }
+            choices.addItem(.separator())
+            choices.addItem(item("For the rest of the day", #selector(pauseForRestOfDay)))
+            choices.addItem(item("Until I resume", #selector(pauseIndefinitely)))
+            pauseItem.submenu = choices
+            menu.addItem(pauseItem)
+        }
 
-        let intervalItem = NSMenuItem(title: "Every \(intervalMinutes) min", action: nil, keyEquivalent: "")
+        let intervalItem = NSMenuItem(title: "Notify every \(intervalMinutes) min", action: nil, keyEquivalent: "")
         let sub = NSMenu()
         var matchedPreset = false
         for m in presets {
@@ -283,11 +400,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
 
     @objc private func restartCountdown() { startTimer() }
 
-    @objc private func togglePause() {
-        paused.toggle()
-        if paused { stopTimer() } else { startTimer() }
-        statusItem.button?.appearsDisabled = paused
+    @objc private func pauseForMinutes(_ sender: NSMenuItem) {
+        pause(until: Date().addingTimeInterval(TimeInterval(sender.tag * 60)))
     }
+
+    @objc private func pauseForRestOfDay() {
+        let calendar = Calendar.current
+        let tomorrow = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: Date()))!
+        pause(until: tomorrow)
+    }
+
+    @objc private func pauseIndefinitely() { pause(until: Self.indefinitely) }
+
+    @objc private func resume() { endPause() }
 
     @objc private func setPreset(_ sender: NSMenuItem) {
         intervalMinutes = sender.tag

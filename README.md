@@ -65,8 +65,9 @@ Click the eye icon in the menu bar:
 | ⚠︎ Notifications are off | Only shown when macOS blocks EyeBreak's notifications; opens the settings to turn them on |
 | Remind Me Now | Show a reminder immediately |
 | Restart Countdown | Start the countdown again from the full interval |
-| Pause / Resume | Stop or resume reminders |
-| Every N min | Choose 10, 15, 20, 30, 45 or 60 minutes, or a custom 1–240 |
+| Pause ▸ | Pause reminders for 15 min, 30 min, 1 hour, 2 hours, the rest of the day, or until you resume. While paused, the menu shows when the pause ends and the menu-bar icon becomes a crossed-out eye. A pause survives quitting and restarting. |
+| Resume | Shown while paused: end the pause now and start a fresh countdown |
+| Notify every N min | Choose 10, 15, 20, 30, 45 or 60 minutes, or a custom 1–240 |
 | Open at Login | Start EyeBreak when you log in |
 | Notification Settings… | Open EyeBreak's notification settings in System Settings |
 | Version … | The installed version (from the git tag it was built from) |
@@ -155,9 +156,9 @@ packaging/
 
 - **Focus / DND:** reminders use `interruptionLevel = .active`, never `.timeSensitive`, so macOS holds them during Focus. Each new reminder replaces the previous one, so they don't pile up.
 - **Presence:** the app combines display sleep, system sleep, screen lock (checked again on display wake with `CGSessionCopyCurrentDictionary`), screen saver and fast-user-switching notifications. It treats the user as away while any of them is active.
-- **Settings** are stored in `UserDefaults` (`intervalMinutes`, default 20).
+- **Settings** are stored in `UserDefaults`: `intervalMinutes` (default 20) and `pausedUntil` (when the current pause ends). A pause that runs out while the Mac is asleep ends as soon as it wakes.
 - **Open at Login** uses `SMAppService.mainApp` and works most reliably from /Applications.
-- **One copy at a time:** a second copy quits at launch if one is already running, so reminders never arrive twice.
+- **One copy at a time,** so reminders never arrive twice. If a copy is already running, the one that started first stays, unless the new one was installed after it started (an update): then the old copy quits.
 - **Installer:** the preinstall script runs as root and quits only the installing user's EyeBreak. The build rejects tags that don't give a plain version (`v1.2`, `v1.2.3`).
 
 Countdown changes and each reminder are logged. To see them:
