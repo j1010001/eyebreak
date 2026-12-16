@@ -4,12 +4,23 @@
 import AppKit
 import UserNotifications
 import ServiceManagement
+import os
+
+private let log = Logger(subsystem: "local.eyebreak", category: "timer")
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotificationCenterDelegate {
     private var statusItem: NSStatusItem!
     private var timer: Timer?
     private var nextFire: Date?
     private var paused = false
+
+    // The countdown only runs while the screen is on and unlocked. Each flag is one way
+    // the user can be away; when all are false they're back and the countdown starts fresh.
+    private var screensAsleep = false
+    private var screenLocked = false
+    private var screensaverRunning = false
+    private var sessionInactive = false
+    private var isAway: Bool { screensAsleep || screenLocked || screensaverRunning || sessionInactive }
     private let defaults = UserDefaults.standard
     private let presets = [10, 15, 20, 30, 45, 60]
 
@@ -35,17 +46,58 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
         center.delegate = self
         center.requestAuthorization(options: [.alert, .sound]) { _, _ in }
 
-        // Stop counting while the screen is asleep or locked; start fresh when you're back.
-        let ws = NSWorkspace.shared.notificationCenter
-        ws.addObserver(self, selector: #selector(handleAway), name: NSWorkspace.screensDidSleepNotification, object: nil)
-        ws.addObserver(self, selector: #selector(handleAway), name: NSWorkspace.sessionDidResignActiveNotification, object: nil)
-        ws.addObserver(self, selector: #selector(handleBack), name: NSWorkspace.screensDidWakeNotification, object: nil)
-        ws.addObserver(self, selector: #selector(handleBack), name: NSWorkspace.sessionDidBecomeActiveNotification, object: nil)
-        let dnc = DistributedNotificationCenter.default()
-        dnc.addObserver(self, selector: #selector(handleAway), name: NSNotification.Name("com.apple.screenIsLocked"), object: nil)
-        dnc.addObserver(self, selector: #selector(handleBack), name: NSNotification.Name("com.apple.screenIsUnlocked"), object: nil)
-
+        observePresence()
+        screenLocked = Self.screenIsLockedNow()
         startTimer()
+    }
+
+    // MARK: - Presence (is the user at the unlocked, awake screen?)
+
+    private func observePresence() {
+        let ws = NSWorkspace.shared.notificationCenter
+        let dnc = DistributedNotificationCenter.default()
+        func on(_ center: NotificationCenter, _ name: Notification.Name, _ update: @escaping () -> Void) {
+            center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                update()
+                self?.presenceChanged(name.rawValue)
+            }
+        }
+        // Display sleep (idle or manual) and system sleep.
+        on(ws, NSWorkspace.screensDidSleepNotification) { [weak self] in self?.screensAsleep = true }
+        on(ws, NSWorkspace.willSleepNotification) { [weak self] in self?.screensAsleep = true }
+        // On wake the screen may still be locked, so re-check instead of assuming the user is back.
+        on(ws, NSWorkspace.screensDidWakeNotification) { [weak self] in
+            self?.screensAsleep = false
+            self?.screenLocked = Self.screenIsLockedNow()
+        }
+        on(ws, NSWorkspace.didWakeNotification) { [weak self] in
+            self?.screensAsleep = false
+            self?.screenLocked = Self.screenIsLockedNow()
+        }
+        // Screen lock.
+        on(dnc, Notification.Name("com.apple.screenIsLocked")) { [weak self] in self?.screenLocked = true }
+        on(dnc, Notification.Name("com.apple.screenIsUnlocked")) { [weak self] in self?.screenLocked = false }
+        // Screen saver: the user has been idle long enough for it to start, so treat it as away.
+        on(dnc, Notification.Name("com.apple.screensaver.didstart")) { [weak self] in self?.screensaverRunning = true }
+        on(dnc, Notification.Name("com.apple.screensaver.didstop")) { [weak self] in self?.screensaverRunning = false }
+        // Fast user switching to another account.
+        on(ws, NSWorkspace.sessionDidResignActiveNotification) { [weak self] in self?.sessionInactive = true }
+        on(ws, NSWorkspace.sessionDidBecomeActiveNotification) { [weak self] in self?.sessionInactive = false }
+    }
+
+    private func presenceChanged(_ event: String) {
+        if isAway {
+            if timer != nil { log.info("away (\(event, privacy: .public)): countdown stopped") }
+            stopTimer()
+        } else if timer == nil {
+            log.info("back (\(event, privacy: .public)): countdown restarted")
+            startTimer()
+        }
+    }
+
+    private static func screenIsLockedNow() -> Bool {
+        guard let session = CGSessionCopyCurrentDictionary() as? [String: Any] else { return false }
+        return (session["CGSSessionScreenIsLocked"] as? Bool) ?? false
     }
 
     // MARK: - Timer
@@ -54,8 +106,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
         timer?.invalidate()
         timer = nil
         nextFire = nil
-        guard !paused else { return }
+        guard !paused, !isAway else { return }
         let seconds = TimeInterval(intervalMinutes * 60)
+        log.info("countdown started: \(self.intervalMinutes) min")
         nextFire = Date().addingTimeInterval(seconds)
         let t = Timer(timeInterval: seconds, repeats: true) { [weak self] _ in
             self?.fire()
@@ -75,9 +128,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
         nextFire = Date().addingTimeInterval(TimeInterval(intervalMinutes * 60))
         postReminder()
     }
-
-    @objc private func handleAway() { stopTimer() }
-    @objc private func handleBack() { startTimer() }
 
     // MARK: - Notification
 
@@ -116,7 +166,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
             let mins = max(0, Int(ceil(next.timeIntervalSinceNow / 60)))
             statusText = mins <= 1 ? "Next break in under a minute" : "Next break in \(mins) min"
         } else {
-            statusText = "Waiting for screen to wake"
+            statusText = "Away: countdown restarts when you're back"
         }
         let statusLine = NSMenuItem(title: statusText, action: nil, keyEquivalent: "")
         statusLine.isEnabled = false

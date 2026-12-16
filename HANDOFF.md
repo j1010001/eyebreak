@@ -20,7 +20,7 @@ A minimal macOS menu-bar app that reminds the user to rest their eyes using the 
 - **Menu-bar only** (`LSUIElement`, `.accessory` activation policy) — no Dock icon.
 - **DND/Focus**: plain `UNUserNotificationCenter` notifications with `interruptionLevel = .active` (never `.timeSensitive`), so macOS suppresses them during Focus automatically.
 - **No pile-up**: `removeAllDeliveredNotifications()` before each new reminder.
-- **Sleep/lock aware**: timer stops on screen sleep / lock / session resign; restarts fresh on wake / unlock.
+- **Only counts while you're at the screen**: the countdown runs only while the display is awake, the screen is unlocked, the screen saver is off and the session is active. Any of those ending stops it; it restarts from the full interval only once all are back (e.g. display wake at the lock screen does not restart it, unlock does). State changes are logged: `log show --info --predicate 'subsystem == "local.eyebreak"'`.
 - **Settings**: interval stored in `UserDefaults` (`intervalMinutes`, default 20, custom range 1–240).
 - **Open at Login**: `SMAppService.mainApp` (macOS 13+). Works best once the app is in /Applications.
 - For persistent on-screen reminders, the user sets the notification style to **Alerts** in System Settings → Notifications → EyeBreak.
@@ -40,8 +40,8 @@ flowchart TD
     F -->|No| H[Banner/Alert + sound]
     G --> C
     H --> C
-    C -->|screen sleep / lock| I[Stop timer]
-    I -->|wake / unlock| C
+    C -->|display sleep / lock / screen saver| I[Stop timer]
+    I -->|awake, unlocked, saver off| C
     C -->|Pause| J[Paused]
     J -->|Resume| C
 ```
