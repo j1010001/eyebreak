@@ -25,6 +25,14 @@ AFTER THAT
 - Tip: to keep reminders on screen until dismissed, go to
   System Settings > Notifications > EyeBreak and choose "Alerts".
 
+HOW THE TIMER WORKS
+- The countdown only runs while your screen is on and unlocked.
+- If you lock your Mac, its display goes to sleep or the screen saver starts,
+  the countdown stops. It starts again from the beginning when you unlock,
+  so you won't get a reminder right after a break away from the screen.
+- Changing the interval or choosing "Restart Countdown" from the menu also
+  starts it again from the beginning.
+
 UNINSTALL
 In the eye menu, turn off "Open at Login" and choose "Quit EyeBreak".
 Then drag EyeBreak from Applications to the Trash.
