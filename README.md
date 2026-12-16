@@ -9,6 +9,16 @@ A small macOS menu-bar app that reminds you to rest your eyes with the **20-20-2
 
 Requires macOS 13 (Ventura) or newer, on Apple silicon or Intel.
 
+## What it looks like
+
+A reminder:
+
+<img src="docs/images/notification.png" alt="EyeBreak notification: Eye break 20-20-20. Look at something about 6 m (20 ft) away for at least 20 seconds." width="393">
+
+The menu, from the eye icon in the menu bar:
+
+<img src="docs/images/menu.png" alt="EyeBreak menu: next break countdown, Remind Me Now, Restart Countdown, Pause, interval, Open at Login, Notification Settings, version and Quit." width="337">
+
 ## Installing
 
 ### From the latest release (recommended)
@@ -125,6 +135,7 @@ scripts/
   make-installer.sh           Builds the .pkg installer
   make-dmg.sh                 Builds the .dmg
   make-icon.swift             Draws AppIcon.icns (see its header to regenerate)
+docs/images/                  Screenshots used in this README
 packaging/
   installer/                  Installer welcome and finish pages
   dmg-readme.txt              Read Me shown in the disk image
