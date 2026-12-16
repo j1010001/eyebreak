@@ -36,8 +36,13 @@ You need Xcode or the Command Line Tools (`xcode-select --install`).
 ```bash
 git clone https://github.com/j1010001/eyebreak.git
 cd eyebreak
-scripts/make-installer.sh   # or scripts/make-dmg.sh
-open build/EyeBreak-Installer.pkg
+scripts/make-installer.sh && open build/EyeBreak-Installer.pkg
+```
+
+Or, to drag-install without an admin password, build and open the disk image instead:
+
+```bash
+scripts/make-dmg.sh && open build/EyeBreak.dmg
 ```
 
 Then follow steps 2 and 3 above. Files you build yourself aren't marked as downloaded, so macOS usually doesn't show the Open Anyway warning. See [Building](#building) for more on the scripts.
@@ -108,12 +113,12 @@ The version comes from git tags; nothing else needs editing. `scripts/build.sh` 
 | Uncommitted changes | `1.2.0-dirty` |
 | No tag yet | `0.0.0-dev+abc1234` |
 
-To release, tag the commit, build, and attach the files to a GitHub release:
+To release, tag the commit, build, push the commit and the tag, and attach the files to a GitHub release:
 
 ```bash
 git tag v1.2.0
 scripts/make-installer.sh && scripts/make-dmg.sh
-git push origin v1.2.0
+git push origin main v1.2.0
 gh release create v1.2.0 build/EyeBreak-Installer.pkg build/EyeBreak.dmg --title "EyeBreak 1.2.0"
 ```
 
