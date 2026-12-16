@@ -15,11 +15,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
 
     // The countdown only runs while the screen is on and unlocked. Each flag is one way
     // the user can be away; when all are false they're back and the countdown starts fresh.
+    private var systemAsleep = false
     private var screensAsleep = false
     private var screenLocked = false
     private var screensaverRunning = false
     private var sessionInactive = false
-    private var isAway: Bool { screensAsleep || screenLocked || screensaverRunning || sessionInactive }
+    private var isAway: Bool { systemAsleep || screensAsleep || screenLocked || screensaverRunning || sessionInactive }
 
     /// Version set by scripts/build.sh from the git tag, e.g. "1.2.0" or "1.2.0-3-gabc1234".
     private static let version: String = {
@@ -27,6 +28,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
         return info["EyeBreakVersion"] as? String ?? info["CFBundleShortVersionString"] as? String ?? "unknown"
     }()
     private let defaults = UserDefaults.standard
+    /// Whether macOS lets EyeBreak show reminders. Refreshed at launch and whenever the menu opens.
+    private var notificationsAllowed = true
+    private weak var notificationsOffItem: NSMenuItem?
     private let presets = [10, 15, 20, 30, 45, 60]
 
     private var intervalMinutes: Int {
@@ -48,6 +52,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
     // MARK: - Lifecycle
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // Only one copy should run, or every reminder would arrive twice.
+        if let id = Bundle.main.bundleIdentifier,
+           NSRunningApplication.runningApplications(withBundleIdentifier: id)
+               .contains(where: { $0.processIdentifier != getpid() }) {
+            log.notice("another copy is already running; quitting this one")
+            NSApp.terminate(nil)
+            return
+        }
+
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         if let button = statusItem.button {
             let image = NSImage(systemSymbolName: "eye", accessibilityDescription: "Eye Break")
@@ -60,7 +73,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
 
         let center = UNUserNotificationCenter.current()
         center.delegate = self
-        center.requestAuthorization(options: [.alert, .sound]) { _, _ in }
+        center.requestAuthorization(options: [.alert, .sound]) { [weak self] _, _ in
+            DispatchQueue.main.async { self?.refreshNotificationPermission() }
+        }
 
         log.notice("EyeBreak \(Self.version, privacy: .public) started")
         migrateSettingsFromOldAppID()
@@ -80,16 +95,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
                 self?.presenceChanged(name.rawValue)
             }
         }
-        // Display sleep (idle or manual) and system sleep.
+        // Display sleep (idle or manual). Only the display waking clears it: the Mac can wake
+        // from sleep with the display still off.
         on(ws, NSWorkspace.screensDidSleepNotification) { [weak self] in self?.screensAsleep = true }
-        on(ws, NSWorkspace.willSleepNotification) { [weak self] in self?.screensAsleep = true }
-        // On wake the screen may still be locked, so re-check instead of assuming the user is back.
         on(ws, NSWorkspace.screensDidWakeNotification) { [weak self] in
             self?.screensAsleep = false
+            // The display may wake to the lock screen, so re-check instead of assuming the user is back.
             self?.screenLocked = Self.screenIsLockedNow()
         }
+        // System sleep, tracked separately from the display.
+        on(ws, NSWorkspace.willSleepNotification) { [weak self] in self?.systemAsleep = true }
         on(ws, NSWorkspace.didWakeNotification) { [weak self] in
-            self?.screensAsleep = false
+            self?.systemAsleep = false
             self?.screenLocked = Self.screenIsLockedNow()
         }
         // Screen lock.
@@ -113,9 +130,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
         }
     }
 
+    /// macOS has no public API for this; CGSSessionScreenIsLocked is undocumented but long-standing.
+    /// If it ever disappears this returns false, and the lock/unlock notifications still work.
     private static func screenIsLockedNow() -> Bool {
         guard let session = CGSessionCopyCurrentDictionary() as? [String: Any] else { return false }
         return (session["CGSSessionScreenIsLocked"] as? Bool) ?? false
+    }
+
+    // MARK: - Notification permission
+
+    /// Checks whether reminders can be shown and updates the menu's warning line if it's open.
+    private func refreshNotificationPermission() {
+        UNUserNotificationCenter.current().getNotificationSettings { [weak self] settings in
+            let allowed = settings.authorizationStatus != .denied && settings.alertSetting != .disabled
+            DispatchQueue.main.async {
+                guard let self else { return }
+                if allowed != self.notificationsAllowed {
+                    log.notice("notifications \(allowed ? "allowed" : "off", privacy: .public)")
+                }
+                self.notificationsAllowed = allowed
+                self.notificationsOffItem?.isHidden = allowed
+            }
+        }
     }
 
     // MARK: - Timer
@@ -194,6 +230,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
         let statusLine = NSMenuItem(title: statusText, action: nil, keyEquivalent: "")
         statusLine.isEnabled = false
         menu.addItem(statusLine)
+
+        // Shown only when macOS blocks EyeBreak's notifications; hidden or shown live as the check returns.
+        let off = item("⚠︎ Notifications are off: Turn On…", #selector(openNotificationSettings))
+        off.isHidden = notificationsAllowed
+        menu.addItem(off)
+        notificationsOffItem = off
+        refreshNotificationPermission()
         menu.addItem(.separator())
 
         menu.addItem(item("Remind Me Now", #selector(remindNow)))
@@ -252,7 +295,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
     }
 
     @objc private func setCustom() {
-        NSApp.activate(ignoringOtherApps: true)
+        Self.bringToFront()
         let alert = NSAlert()
         alert.messageText = "Reminder interval"
         alert.informativeText = "Remind me every how many minutes? (1–240)"
@@ -278,7 +321,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
                 try SMAppService.mainApp.register()
             }
         } catch {
-            NSApp.activate(ignoringOtherApps: true)
+            Self.bringToFront()
             let alert = NSAlert()
             alert.messageText = "Couldn't change the login setting"
             alert.informativeText = "\(error.localizedDescription)\n\nTip: move EyeBreak.app into /Applications first."
@@ -293,4 +336,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
     }
 
     @objc private func quit() { NSApp.terminate(nil) }
+
+    /// Brings EyeBreak's dialogs in front of other apps.
+    private static func bringToFront() {
+        if #available(macOS 14.0, *) {
+            NSApp.activate()
+        } else {
+            NSApp.activate(ignoringOtherApps: true)
+        }
+    }
 }

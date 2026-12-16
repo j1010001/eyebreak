@@ -18,3 +18,4 @@ cp packaging/dmg-readme.txt "$STAGE/Read Me.txt"
 
 hdiutil create -volname "EyeBreak $VERSION" -srcfolder "$STAGE" -fs HFS+ -format UDZO -ov build/EyeBreak.dmg
 echo "Built build/EyeBreak.dmg"
+(cd build && shasum -a 256 EyeBreak.dmg)

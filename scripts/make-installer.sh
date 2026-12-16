@@ -14,10 +14,14 @@ trap 'rm -rf "$WORK"' EXIT
 mkdir -p "$WORK/root" "$WORK/scripts"
 ditto --norsrc --noextattr --noacl build/EyeBreak.app "$WORK/root/EyeBreak.app"
 
-# Quit a running copy so the new version replaces it cleanly.
+# Quit the installing user's running copy so the new version replaces it cleanly. The script runs
+# as root, so limit it to the user at the screen rather than every account on the Mac.
 cat > "$WORK/scripts/preinstall" <<'SH'
 #!/bin/sh
-pkill -x EyeBreak || true
+CONSOLE_USER="$(stat -f %Su /dev/console)"
+if [ -n "$CONSOLE_USER" ] && [ "$CONSOLE_USER" != "root" ]; then
+  pkill -x -u "$CONSOLE_USER" EyeBreak || true
+fi
 exit 0
 SH
 chmod 755 "$WORK/scripts/preinstall"
@@ -48,3 +52,4 @@ XML
 productbuild --distribution "$WORK/distribution.xml" --resources packaging/installer \
   --package-path "$WORK" build/EyeBreak-Installer.pkg
 echo "Built build/EyeBreak-Installer.pkg"
+(cd build && shasum -a 256 EyeBreak-Installer.pkg)

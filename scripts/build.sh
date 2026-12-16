@@ -17,6 +17,11 @@ else
   VERSION="0.0.0-dev+$(git rev-parse --short HEAD 2>/dev/null || echo unknown)"
   git diff --quiet HEAD 2>/dev/null || VERSION="$VERSION-dirty"
 fi
+# macOS needs a plain number version, and the installer embeds it in XML, so reject anything else.
+if ! [[ "$SHORT" =~ ^[0-9]+(\.[0-9]+){0,2}$ ]]; then
+  echo "error: tag '$DESCRIBE' doesn't give a version like 1.2 or 1.2.3; tag the release as v1.2 or v1.2.3." >&2
+  exit 1
+fi
 BUILD_NUMBER="$(git rev-list --count HEAD 2>/dev/null || echo 0)"
 echo "Version $VERSION (build $BUILD_NUMBER)"
 WORK="build/.bin"

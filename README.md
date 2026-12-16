@@ -29,6 +29,8 @@ The menu, from the eye icon in the menu bar:
 2. Open the file you downloaded. EyeBreak isn't signed with an Apple Developer ID, so macOS blocks it the first time. Go to System Settings → Privacy & Security, scroll down and click **Open Anyway** next to EyeBreak. On macOS 14 or older, you can instead right-click the file and choose Open. You only need to do this once.
 3. Open EyeBreak from Applications and click **Allow** when macOS asks about notifications. An eye icon appears in the menu bar.
 
+To check that a download is the real one, compare its SHA-256 checksum with the one in the release notes: `shasum -a 256 ~/Downloads/EyeBreak-Installer.pkg`.
+
 ### From a local build
 
 You need Xcode or the Command Line Tools (`xcode-select --install`).
@@ -60,6 +62,7 @@ Click the eye icon in the menu bar:
 | Menu item | What it does |
 | --- | --- |
 | Next break in … | Time left in the current countdown |
+| ⚠︎ Notifications are off | Only shown when macOS blocks EyeBreak's notifications; opens the settings to turn them on |
 | Remind Me Now | Show a reminder immediately |
 | Restart Countdown | Start the countdown again from the full interval |
 | Pause / Resume | Stop or resume reminders |
@@ -119,7 +122,9 @@ To release, tag the commit, build, push the commit and the tag, and attach the f
 git tag v1.2.0
 scripts/make-installer.sh && scripts/make-dmg.sh
 git push origin main v1.2.0
-gh release create v1.2.0 build/EyeBreak-Installer.pkg build/EyeBreak.dmg --title "EyeBreak 1.2.0"
+gh release create v1.2.0 build/EyeBreak-Installer.pkg build/EyeBreak.dmg --title "EyeBreak 1.2.0" \
+  --notes "SHA-256 checksums:
+$(cd build && shasum -a 256 EyeBreak-Installer.pkg EyeBreak.dmg)"
 ```
 
 To work on the code in Xcode, open `Package.swift`. Run the app with `scripts/build.sh` and `open build/EyeBreak.app`, not `swift run`. Notifications need the app bundle, so a bare executable can't post them.
@@ -152,6 +157,8 @@ packaging/
 - **Presence:** the app combines display sleep, system sleep, screen lock (checked again on display wake with `CGSessionCopyCurrentDictionary`), screen saver and fast-user-switching notifications. It treats the user as away while any of them is active.
 - **Settings** are stored in `UserDefaults` (`intervalMinutes`, default 20).
 - **Open at Login** uses `SMAppService.mainApp` and works most reliably from /Applications.
+- **One copy at a time:** a second copy quits at launch if one is already running, so reminders never arrive twice.
+- **Installer:** the preinstall script runs as root and quits only the installing user's EyeBreak. The build rejects tags that don't give a plain version (`v1.2`, `v1.2.3`).
 
 Countdown changes and each reminder are logged. To see them:
 
