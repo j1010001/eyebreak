@@ -6,7 +6,8 @@ cd "$(dirname "$0")/.."
 
 scripts/build.sh
 
-echo "Making disk image…"
+VERSION="$(plutil -extract CFBundleShortVersionString raw build/EyeBreak.app/Contents/Info.plist)"
+echo "Making disk image (version $VERSION)…"
 STAGE="build/.dmg-stage"
 rm -rf "$STAGE" build/EyeBreak.dmg
 trap 'rm -rf "$STAGE"' EXIT
@@ -15,5 +16,5 @@ ditto --norsrc --noextattr --noacl build/EyeBreak.app "$STAGE/EyeBreak.app"
 ln -s /Applications "$STAGE/Applications"
 cp packaging/dmg-readme.txt "$STAGE/Read Me.txt"
 
-hdiutil create -volname "EyeBreak" -srcfolder "$STAGE" -fs HFS+ -format UDZO -ov build/EyeBreak.dmg
+hdiutil create -volname "EyeBreak $VERSION" -srcfolder "$STAGE" -fs HFS+ -format UDZO -ov build/EyeBreak.dmg
 echo "Built build/EyeBreak.dmg"

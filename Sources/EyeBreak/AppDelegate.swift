@@ -20,6 +20,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
     private var screensaverRunning = false
     private var sessionInactive = false
     private var isAway: Bool { screensAsleep || screenLocked || screensaverRunning || sessionInactive }
+
+    /// Version set by scripts/build.sh from the git tag, e.g. "1.2.0" or "1.2.0-3-gabc1234".
+    private static let version: String = {
+        let info = Bundle.main.infoDictionary ?? [:]
+        return info["EyeBreakVersion"] as? String ?? info["CFBundleShortVersionString"] as? String ?? "unknown"
+    }()
     private let defaults = UserDefaults.standard
     private let presets = [10, 15, 20, 30, 45, 60]
 
@@ -45,6 +51,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
         center.delegate = self
         center.requestAuthorization(options: [.alert, .sound]) { _, _ in }
 
+        log.notice("EyeBreak \(Self.version, privacy: .public) started")
         observePresence()
         screenLocked = Self.screenIsLockedNow()
         startTimer()
@@ -86,10 +93,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
 
     private func presenceChanged(_ event: String) {
         if isAway {
-            if timer != nil { log.info("away (\(event, privacy: .public)): countdown stopped") }
+            if timer != nil { log.notice("away (\(event, privacy: .public)): countdown stopped") }
             stopTimer()
         } else if timer == nil {
-            log.info("back (\(event, privacy: .public)): countdown restarted")
+            log.notice("back (\(event, privacy: .public)): countdown restarted")
             startTimer()
         }
     }
@@ -107,7 +114,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
         nextFire = nil
         guard !paused, !isAway else { return }
         let seconds = TimeInterval(intervalMinutes * 60)
-        log.info("countdown started: \(self.intervalMinutes) min")
+        log.notice("countdown started: \(self.intervalMinutes) min")
         nextFire = Date().addingTimeInterval(seconds)
         let t = Timer(timeInterval: seconds, repeats: true) { [weak self] _ in
             self?.fire()
@@ -143,8 +150,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
             // "active" = a normal notification, which macOS silences during Focus / Do Not Disturb.
             content.interruptionLevel = .active
         }
-        let request = UNNotificationRequest(identifier: "eyebreak", content: content, trigger: nil)
-        center.add(request, withCompletionHandler: nil)
+        // A fresh identifier every time: reusing one makes macOS treat the reminder as an update to an
+        // older one still in Notification Center and change it silently, with no banner or sound.
+        let request = UNNotificationRequest(identifier: "eyebreak-\(UUID().uuidString)", content: content, trigger: nil)
+        center.add(request) { error in
+            if let error { log.error("reminder failed: \(error.localizedDescription, privacy: .public)") }
+            else { log.notice("reminder posted") }
+        }
     }
 
     func userNotificationCenter(_ center: UNUserNotificationCenter,
@@ -198,6 +210,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
         menu.addItem(login)
         menu.addItem(item("Notification Settings…", #selector(openNotificationSettings)))
         menu.addItem(.separator())
+        let versionLine = NSMenuItem(title: "Version \(Self.version)", action: nil, keyEquivalent: "")
+        versionLine.isEnabled = false
+        menu.addItem(versionLine)
         menu.addItem(item("Quit EyeBreak", #selector(quit), key: "q"))
     }
 

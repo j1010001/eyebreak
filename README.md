@@ -22,6 +22,7 @@ Click the eye icon in the menu bar:
 | Every N min | Choose 10, 15, 20, 30, 45 or 60 minutes, or a custom 1–240 |
 | Open at Login | Start EyeBreak when you log in |
 | Notification Settings… | Open EyeBreak's notification settings in System Settings |
+| Version … | The installed version (from the git tag it was built from) |
 
 To keep a reminder on screen until you dismiss it, set EyeBreak's notification style to **Alerts** in System Settings → Notifications → EyeBreak.
 
@@ -68,6 +69,26 @@ scripts/make-dmg.sh         # build/EyeBreak.dmg
 
 Each script builds a universal (arm64 + x86_64), macOS 13+ app and signs it ad hoc. Everything goes into `build/`, which git ignores.
 
+### Versions and releases
+
+The version comes from git tags; nothing else needs editing. `scripts/build.sh` runs `git describe` and writes the result into the app. The menu, the installer and the disk image all show it:
+
+| Built from | Version shown |
+| --- | --- |
+| Tag `v1.2.0` | `1.2.0` |
+| 3 commits after `v1.2.0` | `1.2.0-3-gabc1234` |
+| Uncommitted changes | `1.2.0-dirty` |
+| No tag yet | `0.0.0-dev+abc1234` |
+
+To release, tag the commit, build, and attach the files to a GitHub release:
+
+```bash
+git tag v1.2.0
+scripts/make-installer.sh && scripts/make-dmg.sh
+git push origin v1.2.0
+gh release create v1.2.0 build/EyeBreak-Installer.pkg build/EyeBreak.dmg --title "EyeBreak 1.2.0"
+```
+
 To work on the code in Xcode, open `Package.swift`. Run the app with `scripts/build.sh` and `open build/EyeBreak.app`, not `swift run`. Notifications need the app bundle, so a bare executable can't post them.
 
 ## Project layout
@@ -98,10 +119,10 @@ packaging/
 - **Settings** are stored in `UserDefaults` (`intervalMinutes`, default 20).
 - **Open at Login** uses `SMAppService.mainApp` and works most reliably from /Applications.
 
-Countdown state changes are logged. To see them:
+Countdown changes and each reminder are logged. To see them:
 
 ```bash
-log show --last 1h --info --predicate 'subsystem == "local.eyebreak"'
+log show --last 1h --predicate 'subsystem == "local.eyebreak"'
 ```
 
 ## License

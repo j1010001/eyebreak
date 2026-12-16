@@ -6,7 +6,8 @@ cd "$(dirname "$0")/.."
 
 scripts/build.sh
 
-echo "Packaging…"
+VERSION="$(plutil -extract CFBundleShortVersionString raw build/EyeBreak.app/Contents/Info.plist)"
+echo "Packaging version $VERSION…"
 WORK="build/.installer-work"
 rm -rf "$WORK"
 trap 'rm -rf "$WORK"' EXIT
@@ -27,12 +28,12 @@ plutil -replace 0.BundleIsRelocatable -bool NO "$WORK/components.plist"
 
 COPYFILE_DISABLE=1 pkgbuild --root "$WORK/root" --component-plist "$WORK/components.plist" \
   --scripts "$WORK/scripts" --install-location /Applications \
-  --identifier local.eyebreak.pkg --version 1.0 "$WORK/EyeBreak-component.pkg"
+  --identifier local.eyebreak.pkg --version "$VERSION" "$WORK/EyeBreak-component.pkg"
 
-cat > "$WORK/distribution.xml" <<'XML'
+cat > "$WORK/distribution.xml" <<XML
 <?xml version="1.0" encoding="utf-8"?>
 <installer-gui-script minSpecVersion="2">
-  <title>EyeBreak</title>
+  <title>EyeBreak $VERSION</title>
   <welcome file="welcome.html" mime-type="text/html"/>
   <conclusion file="conclusion.html" mime-type="text/html"/>
   <options customize="never" hostArchitectures="arm64,x86_64"/>
@@ -40,7 +41,7 @@ cat > "$WORK/distribution.xml" <<'XML'
   <volume-check><allowed-os-versions><os-version min="13.0"/></allowed-os-versions></volume-check>
   <choices-outline><line choice="default"/></choices-outline>
   <choice id="default" title="EyeBreak"><pkg-ref id="local.eyebreak.pkg"/></choice>
-  <pkg-ref id="local.eyebreak.pkg" version="1.0">EyeBreak-component.pkg</pkg-ref>
+  <pkg-ref id="local.eyebreak.pkg" version="$VERSION">EyeBreak-component.pkg</pkg-ref>
 </installer-gui-script>
 XML
 
