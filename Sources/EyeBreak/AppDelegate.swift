@@ -5,7 +5,7 @@ import UserNotifications
 import ServiceManagement
 import os
 
-private let log = Logger(subsystem: "local.eyebreak", category: "timer")
+private let log = Logger(subsystem: "io.github.j1010001.eyebreak", category: "timer")
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotificationCenterDelegate {
     private var statusItem: NSStatusItem!
@@ -34,6 +34,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
         set { defaults.set(newValue, forKey: "intervalMinutes") }
     }
 
+    /// Versions up to 1.1 used the app ID "local.eyebreak". Carry the interval over once.
+    private func migrateSettingsFromOldAppID() {
+        guard defaults.object(forKey: "intervalMinutes") == nil,
+              let old = UserDefaults(suiteName: "local.eyebreak") else { return }
+        let minutes = old.integer(forKey: "intervalMinutes")
+        if minutes > 0 {
+            intervalMinutes = minutes
+            log.notice("carried over interval \(minutes) min from local.eyebreak")
+        }
+    }
+
     // MARK: - Lifecycle
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -52,6 +63,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
         center.requestAuthorization(options: [.alert, .sound]) { _, _ in }
 
         log.notice("EyeBreak \(Self.version, privacy: .public) started")
+        migrateSettingsFromOldAppID()
         observePresence()
         screenLocked = Self.screenIsLockedNow()
         startTimer()

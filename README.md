@@ -55,6 +55,8 @@ Build the installer or disk image (see below) and use one of these:
 
 Neither is signed with an Apple Developer ID, so macOS warns the first time. Open System Settings → Privacy & Security and click **Open Anyway** next to EyeBreak. On macOS 14 or older you can instead right-click the file and choose Open.
 
+**Upgrading from 1.1 or earlier:** the app ID changed from `local.eyebreak` to `io.github.j1010001.eyebreak`, so macOS asks again to allow notifications. If you used Open at Login, turn it on again. Your interval setting is carried over. An old "EyeBreak" entry may remain in Notification Settings; it's harmless.
+
 **Uninstall:** in the eye menu, turn off Open at Login and choose Quit EyeBreak. Then move EyeBreak from Applications to the Trash.
 
 ## Building
@@ -100,7 +102,7 @@ Sources/EyeBreak/
   main.swift                  App entry point (menu-bar-only app)
   AppDelegate.swift           Menu, countdown, presence tracking, notifications
 Resources/
-  Info.plist                  Bundle metadata (id local.eyebreak, LSUIElement)
+  Info.plist                  Bundle metadata (id io.github.j1010001.eyebreak, LSUIElement)
   AppIcon.icns                App icon
 scripts/
   build.sh                    Builds build/EyeBreak.app
@@ -122,7 +124,7 @@ packaging/
 Countdown changes and each reminder are logged. To see them:
 
 ```bash
-log show --last 1h --predicate 'subsystem == "local.eyebreak"'
+log show --last 1h --predicate 'subsystem == "io.github.j1010001.eyebreak"'
 ```
 
 ## License

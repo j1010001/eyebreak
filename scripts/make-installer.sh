@@ -28,7 +28,7 @@ plutil -replace 0.BundleIsRelocatable -bool NO "$WORK/components.plist"
 
 COPYFILE_DISABLE=1 pkgbuild --root "$WORK/root" --component-plist "$WORK/components.plist" \
   --scripts "$WORK/scripts" --install-location /Applications \
-  --identifier local.eyebreak.pkg --version "$VERSION" "$WORK/EyeBreak-component.pkg"
+  --identifier io.github.j1010001.eyebreak.pkg --version "$VERSION" "$WORK/EyeBreak-component.pkg"
 
 cat > "$WORK/distribution.xml" <<XML
 <?xml version="1.0" encoding="utf-8"?>
@@ -40,8 +40,8 @@ cat > "$WORK/distribution.xml" <<XML
   <domains enable_localSystem="true"/>
   <volume-check><allowed-os-versions><os-version min="13.0"/></allowed-os-versions></volume-check>
   <choices-outline><line choice="default"/></choices-outline>
-  <choice id="default" title="EyeBreak"><pkg-ref id="local.eyebreak.pkg"/></choice>
-  <pkg-ref id="local.eyebreak.pkg" version="$VERSION">EyeBreak-component.pkg</pkg-ref>
+  <choice id="default" title="EyeBreak"><pkg-ref id="io.github.j1010001.eyebreak.pkg"/></choice>
+  <pkg-ref id="io.github.j1010001.eyebreak.pkg" version="$VERSION">EyeBreak-component.pkg</pkg-ref>
 </installer-gui-script>
 XML
 

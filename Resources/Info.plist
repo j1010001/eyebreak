@@ -2,7 +2,7 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>CFBundleIdentifier</key><string>local.eyebreak</string>
+  <key>CFBundleIdentifier</key><string>io.github.j1010001.eyebreak</string>
   <key>CFBundleName</key><string>EyeBreak</string>
   <key>CFBundleDisplayName</key><string>EyeBreak</string>
   <key>CFBundleExecutable</key><string>EyeBreak</string>
