@@ -9,6 +9,35 @@ A small macOS menu-bar app that reminds you to rest your eyes with the **20-20-2
 
 Requires macOS 13 (Ventura) or newer, on Apple silicon or Intel.
 
+## Installing
+
+### From the latest release (recommended)
+
+1. Download one of these from the [latest release](https://github.com/j1010001/eyebreak/releases/latest):
+   - **[EyeBreak-Installer.pkg](https://github.com/j1010001/eyebreak/releases/latest/download/EyeBreak-Installer.pkg)** (recommended): a guided install into /Applications, with pages explaining the app. It quits a running copy first, and it needs an administrator password.
+   - **[EyeBreak.dmg](https://github.com/j1010001/eyebreak/releases/latest/download/EyeBreak.dmg)**: drag EyeBreak onto the Applications shortcut. No admin needed.
+2. Open the file you downloaded. EyeBreak isn't signed with an Apple Developer ID, so macOS blocks it the first time. Go to System Settings → Privacy & Security, scroll down and click **Open Anyway** next to EyeBreak. On macOS 14 or older, you can instead right-click the file and choose Open. You only need to do this once.
+3. Open EyeBreak from Applications and click **Allow** when macOS asks about notifications. An eye icon appears in the menu bar.
+
+### From a local build
+
+You need Xcode or the Command Line Tools (`xcode-select --install`).
+
+```bash
+git clone https://github.com/j1010001/eyebreak.git
+cd eyebreak
+scripts/make-installer.sh   # or scripts/make-dmg.sh
+open build/EyeBreak-Installer.pkg
+```
+
+Then follow steps 2 and 3 above. Files you build yourself aren't marked as downloaded, so macOS usually doesn't show the Open Anyway warning. See [Building](#building) for more on the scripts.
+
+### Upgrading and uninstalling
+
+**Upgrading:** install the new version over the old one; your settings are kept. Coming from 1.0, the app ID changed from `local.eyebreak` to `io.github.j1010001.eyebreak`. So macOS asks again to allow notifications, and you need to turn Open at Login on again if you used it. Your interval setting is carried over. An old "EyeBreak" entry may remain in Notification Settings; it's harmless.
+
+**Uninstall:** in the eye menu, turn off Open at Login and choose Quit EyeBreak. Then move EyeBreak from Applications to the Trash.
+
 ## Using it
 
 Click the eye icon in the menu bar:
@@ -45,19 +74,6 @@ flowchart TD
     C -->|Pause| I[Paused]
     I -->|Resume| C
 ```
-
-## Installing
-
-Build the installer or disk image (see below) and use one of these:
-
-- **`build/EyeBreak-Installer.pkg`** (recommended): guided install into /Applications, with pages explaining the app. Quits a running copy first. Needs an administrator password.
-- **`build/EyeBreak.dmg`**: drag EyeBreak onto the Applications shortcut. No admin needed.
-
-Neither is signed with an Apple Developer ID, so macOS warns the first time. Open System Settings → Privacy & Security and click **Open Anyway** next to EyeBreak. On macOS 14 or older you can instead right-click the file and choose Open.
-
-**Upgrading from 1.1 or earlier:** the app ID changed from `local.eyebreak` to `io.github.j1010001.eyebreak`, so macOS asks again to allow notifications. If you used Open at Login, turn it on again. Your interval setting is carried over. An old "EyeBreak" entry may remain in Notification Settings; it's harmless.
-
-**Uninstall:** in the eye menu, turn off Open at Login and choose Quit EyeBreak. Then move EyeBreak from Applications to the Trash.
 
 ## Building
 
