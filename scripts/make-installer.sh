@@ -1,17 +1,17 @@
 #!/bin/bash
-# Builds EyeBreak-Installer.pkg: installs EyeBreak.app (universal, macOS 13+) into
-# /Applications (needs an admin password), with welcome and finish pages.
+# Builds build/EyeBreak-Installer.pkg: installs EyeBreak.app into /Applications
+# (needs an admin password), with the welcome and finish pages from packaging/installer.
 set -euo pipefail
-cd "$(dirname "$0")"
+cd "$(dirname "$0")/.."
 
-bash build.sh   # produces the universal, signed EyeBreak.app
+scripts/build.sh
 
 echo "Packaging…"
-WORK="$PWD/.installer-build"
+WORK="build/.installer-work"
 rm -rf "$WORK"
 trap 'rm -rf "$WORK"' EXIT
 mkdir -p "$WORK/root" "$WORK/scripts"
-ditto --norsrc --noextattr --noacl EyeBreak.app "$WORK/root/EyeBreak.app"
+ditto --norsrc --noextattr --noacl build/EyeBreak.app "$WORK/root/EyeBreak.app"
 
 # Quit a running copy so the new version replaces it cleanly.
 cat > "$WORK/scripts/preinstall" <<'SH'
@@ -21,7 +21,7 @@ exit 0
 SH
 chmod 755 "$WORK/scripts/preinstall"
 
-# Always install at the chosen location, never over another EyeBreak.app found elsewhere on the Mac.
+# Always install into /Applications, never over another EyeBreak.app found elsewhere on the Mac.
 pkgbuild --analyze --root "$WORK/root" "$WORK/components.plist"
 plutil -replace 0.BundleIsRelocatable -bool NO "$WORK/components.plist"
 
@@ -44,6 +44,6 @@ cat > "$WORK/distribution.xml" <<'XML'
 </installer-gui-script>
 XML
 
-productbuild --distribution "$WORK/distribution.xml" --resources installer \
-  --package-path "$WORK" EyeBreak-Installer.pkg
-echo "Done: EyeBreak-Installer.pkg"
+productbuild --distribution "$WORK/distribution.xml" --resources packaging/installer \
+  --package-path "$WORK" build/EyeBreak-Installer.pkg
+echo "Built build/EyeBreak-Installer.pkg"

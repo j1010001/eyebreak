@@ -1,0 +1,109 @@
+# EyeBreak
+
+A small macOS menu-bar app that reminds you to rest your eyes with the **20-20-20 rule**: every 20 minutes, look at something about 6 m (20 ft) away for at least 20 seconds.
+
+- Native macOS notifications, so a reminder appears above any app you're using.
+- Silent during **Focus / Do Not Disturb**. Reminders are held, never forced through.
+- Counts only while you're **at the screen**, so you won't get a reminder right after time away.
+- Menu bar only, with no Dock icon. No network access, no background services.
+
+Requires macOS 13 (Ventura) or newer, on Apple silicon or Intel.
+
+## Using it
+
+Click the eye icon in the menu bar:
+
+| Menu item | What it does |
+| --- | --- |
+| Next break in … | Time left in the current countdown |
+| Remind Me Now | Show a reminder immediately |
+| Restart Countdown | Start the countdown again from the full interval |
+| Pause / Resume | Stop or resume reminders |
+| Every N min | Choose 10, 15, 20, 30, 45 or 60 minutes, or a custom 1–240 |
+| Open at Login | Start EyeBreak when you log in |
+| Notification Settings… | Open EyeBreak's notification settings in System Settings |
+
+To keep a reminder on screen until you dismiss it, set EyeBreak's notification style to **Alerts** in System Settings → Notifications → EyeBreak.
+
+### When the countdown runs
+
+The countdown runs only while the display is awake, the screen is unlocked, the screen saver is off and your user session is active. If any of these stops being true, the countdown stops. It starts again from the full interval once all of them are true again. For example, waking the display at the lock screen doesn't restart it, but unlocking does. Changing the interval or choosing **Restart Countdown** also restarts it.
+
+```mermaid
+flowchart TD
+    A[Launch] --> B[Ask for notification permission]
+    B --> C[Countdown: interval minutes]
+    C -->|interval elapses| D[Replace previous reminder]
+    D --> E{Focus / DND on?}
+    E -->|Yes| F[macOS holds it silently]
+    E -->|No| G[Banner or alert + sound]
+    F --> C
+    G --> C
+    C -->|display sleep / lock / screen saver| H[Countdown stopped]
+    H -->|awake, unlocked, saver off| C
+    C -->|Pause| I[Paused]
+    I -->|Resume| C
+```
+
+## Installing
+
+Build the installer or disk image (see below) and use one of these:
+
+- **`build/EyeBreak-Installer.pkg`** (recommended): guided install into /Applications, with pages explaining the app. Quits a running copy first. Needs an administrator password.
+- **`build/EyeBreak.dmg`**: drag EyeBreak onto the Applications shortcut. No admin needed.
+
+Neither is signed with an Apple Developer ID, so macOS warns the first time. Open System Settings → Privacy & Security and click **Open Anyway** next to EyeBreak. On macOS 14 or older you can instead right-click the file and choose Open.
+
+**Uninstall:** in the eye menu, turn off Open at Login and choose Quit EyeBreak. Then move EyeBreak from Applications to the Trash.
+
+## Building
+
+You need Xcode or the Command Line Tools (`xcode-select --install`).
+
+```bash
+scripts/build.sh            # build/EyeBreak.app
+scripts/make-installer.sh   # build/EyeBreak-Installer.pkg
+scripts/make-dmg.sh         # build/EyeBreak.dmg
+```
+
+Each script builds a universal (arm64 + x86_64), macOS 13+ app and signs it ad hoc. Everything goes into `build/`, which git ignores.
+
+To work on the code in Xcode, open `Package.swift`. Run the app with `scripts/build.sh` and `open build/EyeBreak.app`, not `swift run`. Notifications need the app bundle, so a bare executable can't post them.
+
+## Project layout
+
+```
+LICENSE                       MIT license
+Package.swift                 Swift package: the EyeBreak executable
+Sources/EyeBreak/
+  main.swift                  App entry point (menu-bar-only app)
+  AppDelegate.swift           Menu, countdown, presence tracking, notifications
+Resources/
+  Info.plist                  Bundle metadata (id local.eyebreak, LSUIElement)
+  AppIcon.icns                App icon
+scripts/
+  build.sh                    Builds build/EyeBreak.app
+  make-installer.sh           Builds the .pkg installer
+  make-dmg.sh                 Builds the .dmg
+  make-icon.swift             Draws AppIcon.icns (see its header to regenerate)
+packaging/
+  installer/                  Installer welcome and finish pages
+  dmg-readme.txt              Read Me shown in the disk image
+```
+
+## Design notes
+
+- **Focus / DND:** reminders use `interruptionLevel = .active`, never `.timeSensitive`, so macOS holds them during Focus. Each new reminder replaces the previous one, so they don't pile up.
+- **Presence:** the app combines display sleep, system sleep, screen lock (checked again on display wake with `CGSessionCopyCurrentDictionary`), screen saver and fast-user-switching notifications. It treats the user as away while any of them is active.
+- **Settings** are stored in `UserDefaults` (`intervalMinutes`, default 20).
+- **Open at Login** uses `SMAppService.mainApp` and works most reliably from /Applications.
+
+Countdown state changes are logged. To see them:
+
+```bash
+log show --last 1h --info --predicate 'subsystem == "local.eyebreak"'
+```
+
+## License
+
+MIT. See [LICENSE](LICENSE). Use it, change it, share it.

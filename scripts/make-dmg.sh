@@ -1,0 +1,19 @@
+#!/bin/bash
+# Builds build/EyeBreak.dmg: EyeBreak.app, a shortcut to /Applications to drag it onto,
+# and the Read Me from packaging/dmg-readme.txt.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+scripts/build.sh
+
+echo "Making disk image…"
+STAGE="build/.dmg-stage"
+rm -rf "$STAGE" build/EyeBreak.dmg
+trap 'rm -rf "$STAGE"' EXIT
+mkdir -p "$STAGE"
+ditto --norsrc --noextattr --noacl build/EyeBreak.app "$STAGE/EyeBreak.app"
+ln -s /Applications "$STAGE/Applications"
+cp packaging/dmg-readme.txt "$STAGE/Read Me.txt"
+
+hdiutil create -volname "EyeBreak" -srcfolder "$STAGE" -fs HFS+ -format UDZO -ov build/EyeBreak.dmg
+echo "Built build/EyeBreak.dmg"

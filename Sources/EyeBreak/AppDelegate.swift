@@ -1,5 +1,4 @@
-// EyeBreak — a tiny macOS menu-bar app that reminds you to rest your eyes.
-// Build with ./build.sh (needs Xcode Command Line Tools: `xcode-select --install`).
+// EyeBreak — the menu, the countdown and the reminders.
 
 import AppKit
 import UserNotifications
@@ -268,9 +267,3 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
 
     @objc private func quit() { NSApp.terminate(nil) }
 }
-
-let app = NSApplication.shared
-let delegate = AppDelegate()
-app.delegate = delegate
-app.setActivationPolicy(.accessory)   // menu bar only, no Dock icon
-app.run()

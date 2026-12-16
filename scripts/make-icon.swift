@@ -1,6 +1,6 @@
-// Renders the EyeBreak app icon (an eye on a teal rounded square) to AppIcon.icns.
-// Usage: swiftc icon/make-icon.swift -o /tmp/make-icon && /tmp/make-icon /tmp/AppIcon.iconset
-// then:  iconutil -c icns /tmp/AppIcon.iconset -o icon/AppIcon.icns
+// Draws the EyeBreak app icon (an eye on a teal rounded square). To regenerate Resources/AppIcon.icns:
+//   swiftc scripts/make-icon.swift -o /tmp/make-icon && /tmp/make-icon /tmp/AppIcon.iconset
+//   iconutil -c icns /tmp/AppIcon.iconset -o Resources/AppIcon.icns
 import CoreGraphics
 import Foundation
 import ImageIO

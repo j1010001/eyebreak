@@ -1,11 +1,7 @@
-# Build outputs (recreate with build.sh, make-installer.sh, make-dmg.sh)
-EyeBreak.app/
-EyeBreak-Installer.pkg
-EyeBreak.dmg
-.build-tmp/
-.installer-build/
-.dmg-build/
-.dmg-check/
+# Build outputs (recreate with scripts/build.sh, make-installer.sh, make-dmg.sh)
+/build/
+/.build/
+/.swiftpm/
 
 # macOS / tooling
 .DS_Store
